@@ -1,0 +1,10 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "iri-cookies-sonnet",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  // nodejs_compat also fills process.env with the Worker's variables and secrets.
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": { "directory": "./dist", "run_worker_first": ["/api/*"] },
+  "observability": { "enabled": true }
+}

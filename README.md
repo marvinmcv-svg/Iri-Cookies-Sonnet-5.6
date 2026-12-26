@@ -38,8 +38,19 @@ on the API key and add a platform rate limit before real traffic.
 
 ## Deploy
 
-On Vercel, import the repository with the Vite preset. `api/chat.ts` becomes the serverless function.
-Add the variables above in the project settings.
+Cloudflare Workers (`wrangler.jsonc`): the site is served as static assets and `worker/index.ts` answers `/api/chat`.
+
+```bash
+npm run deploy
+```
+
+To turn on AI replies on the live site, run this and paste the key when asked:
+
+```bash
+npx wrangler secret put ANTHROPIC_API_KEY
+```
+
+`api/chat.ts` is the equivalent entry if you deploy to Vercel instead.
 
 ## Change the shop
 

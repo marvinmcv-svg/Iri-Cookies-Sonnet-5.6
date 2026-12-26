@@ -124,7 +124,7 @@ export async function handleChat(req: Request): Promise<Response> {
   if (origin && host && new URL(origin).host !== host) return json(403, "origin");
   // 503 tells the page to switch to its offline receptionist.
   if (!process.env.ANTHROPIC_API_KEY) return json(503, "offline");
-  if (limited(req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "local")) return json(429, "rate");
+  if (limited(req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "local")) return json(429, "rate");
   const raw = await req.text();
   const body = raw.length <= MAX_BODY ? parseBody(raw) : null;
   if (!body) return json(400, "bad_request");
