@@ -1,78 +1,161 @@
 import { useEffect, useRef, useState } from "react";
-import { gsap, reducedMotion, ScrollTrigger, scrollToId } from "../lib/motion.ts";
+import { FLAVORS, flavorImage } from "../data/menu.ts";
+import { gsap, reducedMotion, scrollToId } from "../lib/motion.ts";
 import { useStore } from "../store.tsx";
+import type { BoxState } from "./BoxBuilder.tsx";
+import { PauseIcon, PlayIcon } from "./ui.tsx";
 
-export function Hero() {
-  const { t, setChat } = useStore();
+/** Wheel order (neighbours contrast) with each flavor's screen colour and text colour. */
+const LOOK = [
+  ["biscoff", "#a4551a", "#fff6ea"],
+  ["red-velvet", "#7c1f30", "#fff1f2"],
+  ["cookies-cream", "#efc7d1", "#3d150a"],
+  ["nutella", "#3f1a0d", "#ffeeda"],
+  ["smores", "#f3dfbf", "#3d150a"],
+  ["salted-caramel", "#8a4a0e", "#fff6ea"],
+  ["nido", "#fbf0dc", "#4a1c0e"],
+  ["double-chocolate", "#5a2a1c", "#ffeeda"],
+  ["chocolate-chip", "#f4c9d2", "#3d150a"],
+] as const;
+const WHEEL = LOOK.map(([id, bg, ink]) => ({ ...FLAVORS.find((f) => f.id === id)!, bg, ink }));
+const N = WHEEL.length;
+const HALF = Math.floor(N / 2);
+const mod = (n: number) => ((n % N) + N) % N;
+
+export function Hero({ box, onPick }: { box: BoxState; onPick: (id: string) => void }) {
+  const { t, lang } = useStore();
   const root = useRef<HTMLElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const [still, setStill] = useState(reducedMotion);
-  const [ready, setReady] = useState(false);
-  const [beat, setBeat] = useState(0);
+  const crumbs = useRef<{ burst: () => void; dispose: () => void } | null>(null);
+  const swipe = useRef<number | null>(null);
+  // `turn` counts every step taken, so the cookies keep spinning the same way.
+  const [turn, setTurn] = useState(0);
+  const [playing, setPlaying] = useState(() => !reducedMotion());
+  const i = mod(turn);
+  const flavor = WHEEL[i];
+  const full = box.slots.length >= box.size;
+
+  const go = (step: number) => {
+    setPlaying(false);
+    setTurn((n) => n + step);
+  };
 
   useEffect(() => {
-    if (still) return;
+    if (!playing) return;
+    let visible = true;
+    const seen = new IntersectionObserver(([e]) => (visible = e.intersectionRatio > 0.5), { threshold: [0, 0.5, 1] });
+    seen.observe(root.current!);
+    const id = setInterval(() => visible && !document.hidden && setTurn((n) => n + 1), 4200);
+    return () => {
+      clearInterval(id);
+      seen.disconnect();
+    };
+  }, [playing]);
+
+  // The transparent nav takes the flavor's colours while it sits on the hero.
+  useEffect(() => {
+    const html = document.documentElement;
+    html.style.setProperty("--wheel-bg", flavor.bg);
+    html.style.setProperty("--wheel-ink", flavor.ink);
+    html.dataset.wheel = flavor.ink.startsWith("#ff") ? "dark" : "light";
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", flavor.bg);
+  }, [flavor]);
+
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) first.current = false;
+    else crumbs.current?.burst();
+  }, [turn]);
+
+  useEffect(() => {
+    if (reducedMotion()) return;
     let dead = false;
-    let cookie: Awaited<ReturnType<typeof import("../three/cookie.ts").createCookie>> | undefined;
-    let progress = 0;
-    const trigger = ScrollTrigger.create({
-      trigger: root.current,
-      start: "top top",
-      end: "bottom bottom",
-      scrub: true,
-      onUpdate: (s) => {
-        progress = s.progress;
-        cookie?.setProgress(progress);
-        setBeat(progress < 0.33 ? 0 : progress < 0.62 ? 1 : 2);
-      },
-    });
-    const move = (e: PointerEvent) => cookie?.point(e.clientX / innerWidth - 0.5, e.clientY / innerHeight - 0.5);
-    window.addEventListener("pointermove", move);
-    import("../three/cookie.ts")
-      .then((m) => m.createCookie(canvas.current!, "/cookies/hero-texture.webp"))
-      .then((c) => {
-        if (dead) return c.dispose();
-        cookie = c;
-        c.setProgress(progress);
-        setReady(true);
+    import("../three/crumbs.ts")
+      .then((m) => {
+        if (!dead) crumbs.current = m.createCrumbs(canvas.current!);
       })
-      .catch(() => setStill(true)); // no WebGL: show the photograph
-    const intro = gsap.from(root.current!.querySelectorAll(".hero-line > span"), { yPercent: 108, duration: 1.3, ease: "expo.out", stagger: 0.09, delay: 0.1 });
+      .catch(() => {}); // no WebGL: the wheel works without crumbs
+    const ctx = gsap.context(() => {
+      gsap.from(".wheel-in", { yPercent: 70, scale: 0.5, rotate: -140, opacity: 0, duration: 1.4, ease: "expo.out", stagger: { each: 0.07, from: "center" } });
+      gsap.to(stage.current, { yPercent: 14, rotate: 8, ease: "none", scrollTrigger: { trigger: root.current, start: "top top", end: "bottom top", scrub: true } });
+    }, root);
     return () => {
       dead = true;
-      trigger.kill();
-      intro.revert();
-      window.removeEventListener("pointermove", move);
-      cookie?.dispose();
+      ctx.revert();
+      crumbs.current?.dispose();
+      crumbs.current = null;
     };
-  }, [still, t]);
+  }, []);
 
-  const words = t.hero.title.split(", ");
   return (
-    <section ref={root} id="top" className={still ? "hero still" : "hero"}>
-      <div className="hero-stage">
-        <div className="hero-copy">
-          <h1 key={t.hero.title}>
-            {words.map((w, i) => <span className="hero-line" key={w}><span>{w}{i < words.length - 1 ? "," : ""}</span></span>)}
-          </h1>
-          <p className="tagline script">good fillings</p>
-          <p>{t.hero.sub}</p>
-          <div className="actions">
-            <button className="btn" onClick={() => scrollToId("#caja")}>{t.hero.cta}</button>
-            <button className="btn ghost" onClick={() => setChat(true)}>{t.hero.chat}</button>
-          </div>
+    <section
+      ref={root}
+      id="top"
+      className="wheel"
+      aria-roledescription="carousel"
+      aria-label={t.hero.wheel}
+      onPointerDown={(e) => (swipe.current = e.clientX)}
+      onPointerCancel={() => (swipe.current = null)}
+      onPointerUp={(e) => {
+        const dx = swipe.current === null ? 0 : e.clientX - swipe.current;
+        swipe.current = null;
+        if (Math.abs(dx) > 45) go(dx < 0 ? 1 : -1);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowLeft") go(-1);
+        if (e.key === "ArrowRight") go(1);
+      }}
+    >
+      <h1 className="sr-only">{t.hero.title}</h1>
+      <p className="wheel-name" key={flavor.id} aria-live={playing ? "off" : "polite"}>{flavor.name}</p>
+
+      <div ref={stage} className="wheel-stage">
+        <canvas ref={canvas} aria-hidden="true" />
+        {WHEEL.map((f, k) => {
+          const d = mod(k - i + HALF) - HALF;
+          const angle = d * 38;
+          return (
+            <div
+              key={f.id}
+              className="wheel-cookie"
+              style={{
+                transform: `rotate(${angle}deg) translateY(calc(-1 * var(--r))) rotate(${-angle}deg) scale(${d === 0 ? 1 : 0.42})`,
+                opacity: Math.abs(d) > 1 ? 0 : 1,
+                zIndex: 10 - Math.abs(d),
+                pointerEvents: Math.abs(d) === 1 ? "auto" : "none",
+              }}
+              onClick={() => d !== 0 && go(d)}
+            >
+              <div className="wheel-in">
+                <img src={flavorImage(f.id)!} alt={d === 0 ? f.name : ""} draggable={false} style={{ transform: `rotate(${(turn + k) * 51}deg)` }} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="wheel-info">
+        <p>{flavor.desc[lang]}</p>
+        <p className="wheel-price">{flavor.price} Bs</p>
+      </div>
+
+      <div className="wheel-actions">
+        <button className="btn wheel-add" onClick={() => (full ? scrollToId("#caja") : (setPlaying(false), onPick(flavor.id)))}>
+          {full ? t.hero.full : t.hero.add}
+        </button>
+        <div className="wheel-arrows">
+          <button onClick={() => go(-1)} aria-label={t.hero.prev}>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+          </button>
+          <button onClick={() => setPlaying((p) => !p)} aria-label={playing ? t.hero.pause : t.hero.play}>
+            {playing ? <PauseIcon /> : <PlayIcon />}
+          </button>
+          <button onClick={() => go(1)} aria-label={t.hero.next}>
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+          </button>
         </div>
-        <div className="hero-art">
-          {still ? (
-            <img src="/cookies/hero.webp" alt={t.hero.alt} />
-          ) : (
-            <>
-              <img src="/cookies/hero.webp" alt="" className={ready ? "poster gone" : "poster"} />
-              <canvas ref={canvas} role="img" aria-label={t.hero.alt} />
-              <p className="hero-beat script" key={beat} aria-hidden="true">{t.hero.beats[beat]}</p>
-            </>
-          )}
-        </div>
+        <button className="link" onClick={() => scrollToId("#caja")}>{t.hero.box(box.slots.length, box.size)}</button>
       </div>
     </section>
   );

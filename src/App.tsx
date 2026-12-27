@@ -30,7 +30,7 @@ export function App() {
       <a className="skip" href="#sabores">{t.skip}</a>
       <Nav />
       <main>
-        <Hero />
+        <Hero box={box} onPick={pick} />
         <Flavors onPick={pick} />
         <BoxBuilder box={box} setBox={setBox} />
         <More />

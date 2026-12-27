@@ -3,7 +3,7 @@
 Website for [@iri_cookies](https://www.instagram.com/iri_cookies/), homemade filled cookies in Santa Cruz, Bolivia.
 Spanish by default with an English toggle.
 
-- Scroll-driven 3D cookie (Three.js) that gets bitten as you scroll, with GSAP ScrollTrigger and Lenis smooth scroll
+- Flavor wheel hero: full-screen flavor colors, swipe or arrows, add straight to the box, with Three.js crumb bursts, GSAP entrance and scroll motion, and Lenis smooth scroll
 - Menu by category, a box builder (6 or 12), extras, the December box and event cart enquiries
 - Orders are composed on the page and sent to the shop over WhatsApp
 - "Miga", an AI receptionist that answers menu questions and drafts the WhatsApp order
